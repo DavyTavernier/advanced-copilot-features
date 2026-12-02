@@ -1,5 +1,4 @@
 ﻿@page "/"
-@inject NavigationManager Navigation
 
 <PageTitle>Event Registration System</PageTitle>
 
@@ -69,16 +68,9 @@
         </div>
 
         <div class="mt-5">
-            <button class="btn btn-primary btn-lg" @onclick="NavigateToEvents">
+            <a class="btn btn-primary btn-lg" href="/events">
                 <i class="bi bi-arrow-right-circle"></i> Get Started - View Events
-            </button>
+            </a>
         </div>
     </div>
 </div>
-
-@code {
-    private void NavigateToEvents()
-    {
-        Navigation.NavigateTo("/events");
-    }
-}
