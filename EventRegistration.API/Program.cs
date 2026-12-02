@@ -25,6 +25,41 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     }
 });
 
+// Global rate limiter: fixed window per client IP, configurable via "RateLimiting" section
+var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 100);
+var windowSeconds = builder.Configuration.GetValue("RateLimiting:WindowSeconds", 60);
+var isTesting = builder.Environment.IsEnvironment("Testing");
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        // Don't throttle the test suite, which fires many requests from a single client
+        if (isTesting)
+        {
+            return RateLimitPartition.GetNoLimiter("testing");
+        }
+
+        var clientKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(clientKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitLimit,
+            Window = TimeSpan.FromSeconds(windowSeconds),
+            QueueLimit = 0
+        });
+    });
+    options.OnRejected = (context, _) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter =
+                ((int)retryAfter.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return ValueTask.CompletedTask;
+    };
+});
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
